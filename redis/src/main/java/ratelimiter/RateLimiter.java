@@ -22,8 +22,26 @@ public class RateLimiter {
   }
 
   public boolean pass() {
-    // TODO: Implementation
-    return false;
+    double currentTime = System.currentTimeMillis() / 1000.0;
+
+    long currentWindow = (long)(currentTime / this.timeWindowSeconds);
+    long previousWindow = currentWindow - 1;
+
+    String currentValue = redis.hget(label, String.valueOf(currentWindow));
+    String previousValue = redis.hget(label, String.valueOf(previousWindow));
+    int currentCount = currentValue != null ? Integer.valueOf(currentValue) : 0;
+    int previousCount = previousValue != null ? Integer.valueOf(previousValue) : 0;
+
+    double total = previousCount * (1.0 - ((currentTime - (currentWindow * this.timeWindowSeconds)) / this.timeWindowSeconds)) + currentCount;
+
+    if (total < this.maxRequestCount) {
+      redis.hincrBy(label, String.valueOf(currentWindow), 1);
+      redis.expire(label, 2 * this.timeWindowSeconds);
+      return true;
+    }
+    else {
+      return false;
+    }
   }
 
   public static void main(String[] args) {
